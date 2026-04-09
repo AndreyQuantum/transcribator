@@ -1,45 +1,96 @@
 import whisper
 import os
+import shutil
 from moviepy import VideoFileClip
 
-def transcribe_video(video_path, model_name="large-v3"):
-    # 1. Проверяем существование файла
-    if not os.path.exists(video_path):
-        print("Файл не найден!")
-        return
 
-    audio_temp = "temp_audio.mp3"
-    
+def find_mp4_files(root_dir):
+    """Рекурсивно находит все .mp4 файлы в папке."""
+    mp4_files = []
+    for dirpath, _, filenames in os.walk(root_dir):
+        for filename in filenames:
+            if filename.lower().endswith(".mp4"):
+                mp4_files.append(os.path.join(dirpath, filename))
+    return mp4_files
+
+
+def transcribe_video(video_path, model, audio_temp="temp_audio.mp3"):
+    """Транскрибирует одно видео и возвращает текст."""
+    print(f"\n{'='*60}")
+    print(f"  Обработка: {video_path}")
+    print(f"{'='*60}")
+
     try:
-        # 2. Извлекаем аудио из видео
-        print("--- Извлечение аудиодорожки ---")
+        # Извлекаем аудио из видео
+        print("  [1/2] Извлечение аудиодорожки...")
         video = VideoFileClip(video_path)
         video.audio.write_audiofile(audio_temp, logger=None)
         video.close()
 
-        # 3. Загружаем модель Whisper
-        # Модели: tiny, base, small, medium, large
-        print(f"--- Загрузка модели Whisper ({model_name}) ---")
-        model = whisper.load_model(model_name)
-
-        # 4. Распознаем текст
-        print("--- Распознавание (это может занять время) ---")
+        # Распознаем текст
+        print("  [2/2] Распознавание речи (это может занять время)...")
         result = model.transcribe(audio_temp)
+        return result["text"]
 
-        # Выводим результат
-        print("\nРезультат распознавания:\n")
-        print(result["text"])
-        
-        # Опционально: сохраняем в текстовый файл
-        with open("transcription.txt", "w", encoding="utf-8") as f:
-            f.write(result["text"])
-            
     finally:
-        # 5. Удаляем временный аудиофайл
         if os.path.exists(audio_temp):
             os.remove(audio_temp)
-            print("\n--- Временные файлы удалены ---")
+
+
+def run(root_dir, model_name="large-v3"):
+    # Проверяем существование папки
+    if not os.path.isdir(root_dir):
+        print(f"Ошибка: папка не найдена — {root_dir}")
+        return
+
+    # Ищем все .mp4 файлы рекурсивно
+    mp4_files = find_mp4_files(root_dir)
+    if not mp4_files:
+        print("В указанной папке не найдено ни одного .mp4 файла.")
+        return
+
+    print(f"\nНайдено видеофайлов: {len(mp4_files)}")
+    for f in mp4_files:
+        print(f"  - {f}")
+
+    # Создаём папку transcripts в корне указанной папки
+    transcripts_dir = os.path.join(root_dir, "transcripts")
+    os.makedirs(transcripts_dir, exist_ok=True)
+    print(f"\nПапка для всех транскриптов: {transcripts_dir}")
+
+    # Загружаем модель один раз для всех файлов
+    print(f"\n--- Загрузка модели Whisper ({model_name}) ---")
+    model = whisper.load_model(model_name)
+
+    # Обрабатываем каждый файл
+    for video_path in mp4_files:
+        video_name = os.path.splitext(os.path.basename(video_path))[0]
+        transcript_filename = f"{video_name}_transcript.txt"
+
+        # Путь рядом с видео
+        local_transcript_path = os.path.join(
+            os.path.dirname(video_path), transcript_filename
+        )
+        # Путь в общей папке transcripts/
+        global_transcript_path = os.path.join(transcripts_dir, transcript_filename)
+
+        text = transcribe_video(video_path, model)
+
+        # Сохраняем рядом с видео
+        with open(local_transcript_path, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"  ✓ Транскрипт сохранён: {local_transcript_path}")
+
+        # Копируем в общую папку transcripts/
+        shutil.copy2(local_transcript_path, global_transcript_path)
+        print(f"  ✓ Скопирован в:         {global_transcript_path}")
+
+    print(f"\n{'='*60}")
+    print(f"  Готово! Обработано файлов: {len(mp4_files)}")
+    print(f"  Все транскрипты также в:  {transcripts_dir}")
+    print(f"{'='*60}\n")
+
 
 if __name__ == "__main__":
-    path = input("Введите путь к видеофайлу: ").strip('"')
-    transcribe_video(path)
+    folder = input("Введите путь к папке с видео: ").strip().strip('"')
+    run(folder)
