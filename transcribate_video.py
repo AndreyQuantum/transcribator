@@ -63,6 +63,8 @@ def run(root_dir, model_name="large-v3"):
     model = whisper.load_model(model_name)
 
     # Обрабатываем каждый файл
+    processed = 0
+    skipped = 0
     for video_path in mp4_files:
         video_name = os.path.splitext(os.path.basename(video_path))[0]
         transcript_filename = f"{video_name}_transcript.txt"
@@ -74,6 +76,12 @@ def run(root_dir, model_name="large-v3"):
         # Путь в общей папке transcripts/
         global_transcript_path = os.path.join(transcripts_dir, transcript_filename)
 
+        # Пропускаем, если транскрипт уже существует рядом с видео
+        if os.path.exists(local_transcript_path):
+            print(f"\n  ⏭ Пропускаем (транскрипт уже есть): {video_path}")
+            skipped += 1
+            continue
+
         text = transcribe_video(video_path, model)
 
         # Сохраняем рядом с видео
@@ -84,9 +92,11 @@ def run(root_dir, model_name="large-v3"):
         # Копируем в общую папку transcripts/
         shutil.copy2(local_transcript_path, global_transcript_path)
         print(f"  ✓ Скопирован в:         {global_transcript_path}")
+        processed += 1
 
     print(f"\n{'='*60}")
-    print(f"  Готово! Обработано файлов: {len(mp4_files)}")
+    print(f"  Готово! Обработано файлов: {processed}")
+    print(f"  Пропущено (уже есть транскрипт): {skipped}")
     print(f"  Все транскрипты также в:  {transcripts_dir}")
     print(f"{'='*60}\n")
 
