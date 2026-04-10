@@ -37,6 +37,37 @@ def transcribe_video(video_path, model, audio_temp="temp_audio.mp3"):
             os.remove(audio_temp)
 
 
+def run_single_file(video_path, model_name="large-v3"):
+    """Транскрибирует один видеофайл и сохраняет транскрипт рядом с ним."""
+    if not os.path.isfile(video_path):
+        print(f"Ошибка: файл не найден — {video_path}")
+        return
+
+    if not video_path.lower().endswith(".mp4"):
+        print(f"Ошибка: файл не является .mp4 — {video_path}")
+        return
+
+    video_name = os.path.splitext(os.path.basename(video_path))[0]
+    transcript_filename = f"{video_name}_transcript.txt"
+    transcript_path = os.path.join(os.path.dirname(video_path), transcript_filename)
+
+    if os.path.exists(transcript_path):
+        print(f"  ⏭ Пропускаем (транскрипт уже есть): {transcript_path}")
+        return
+
+    print(f"\n--- Загрузка модели Whisper ({model_name}) ---")
+    model = whisper.load_model(model_name)
+
+    text = transcribe_video(video_path, model)
+
+    with open(transcript_path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+    print(f"\n{'='*60}")
+    print(f"  ✓ Транскрипт сохранён: {transcript_path}")
+    print(f"{'='*60}\n")
+
+
 def run(root_dir, model_name="large-v3"):
     # Проверяем существование папки
     if not os.path.isdir(root_dir):
@@ -102,5 +133,8 @@ def run(root_dir, model_name="large-v3"):
 
 
 if __name__ == "__main__":
-    folder = input("Введите путь к папке с видео: ").strip().strip('"')
-    run(folder)
+    path = input("Введите путь к файлу или папке с видео: ").strip().strip('"')
+    if os.path.isfile(path):
+        run_single_file(path)
+    else:
+        run(path)
