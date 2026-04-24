@@ -17,6 +17,9 @@ transcribe_audio.py
     # С указанием языка (ускоряет распознавание)
     python transcribe_audio.py путь/к/файлу.ogg --language ru
 
+    # С тайм-кодами
+    python transcribe_audio.py путь/к/файлу.ogg --timestamps
+
     # Показать прогресс посегментно
     python transcribe_audio.py путь/к/файлу.ogg --verbose
 """
@@ -95,6 +98,29 @@ def convert_to_wav(src: Path, dst: Path) -> None:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Форматирование тайм-кодов
+# ─────────────────────────────────────────────────────────────────────────────
+
+def format_timestamp(seconds: float) -> str:
+    """Форматирует секунды в HH:MM:SS."""
+    hrs = int(seconds // 3600)
+    mins = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    return f"{hrs:02d}:{mins:02d}:{secs:02d}"
+
+
+def format_segments(segments: list[dict]) -> str:
+    """Форматирует сегменты Whisper в текст с тайм-кодами."""
+    lines = []
+    for seg in segments:
+        start = format_timestamp(seg["start"])
+        end = format_timestamp(seg["end"])
+        text = seg["text"].strip()
+        lines.append(f"[{start} --> {end}]  {text}")
+    return "\n".join(lines)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Транскрибация
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -104,6 +130,7 @@ def transcribe_file(
     language: str | None = None,
     verbose: bool = False,
     use_ffmpeg_convert: bool = True,
+    timestamps: bool = True,
 ) -> str:
     """
     Транскрибирует один аудиофайл и возвращает текст.
@@ -131,6 +158,8 @@ def transcribe_file(
             fp16=False,   # Безопаснее для CPU-окружений
         )
 
+        if timestamps:
+            return format_segments(result["segments"])
         return result["text"].strip()
 
     finally:
@@ -181,6 +210,7 @@ def run(
     output_dir: str | None = None,
     verbose: bool = False,
     skip_existing: bool = True,
+    timestamps: bool = True,
 ) -> None:
     target_path = Path(target.strip().strip('"'))
 
@@ -245,6 +275,7 @@ def run(
                 language=language,
                 verbose=verbose,
                 use_ffmpeg_convert=has_ffmpeg,
+                timestamps=timestamps,
             )
             save_transcript(text, audio_path, output_dir=out_dir)
             success += 1
@@ -320,6 +351,13 @@ def parse_args() -> argparse.Namespace:
         help="Выводить распознанные сегменты по мере обработки",
     )
     parser.add_argument(
+        "--no-timestamps",
+        dest="timestamps",
+        action="store_false",
+        default=True,
+        help="Убрать тайм-коды из транскрипта (по умолчанию тайм-коды включены)",
+    )
+    parser.add_argument(
         "--no-skip",
         dest="skip_existing",
         action="store_false",
@@ -344,4 +382,5 @@ if __name__ == "__main__":
         output_dir=args.output_dir,
         verbose=args.verbose,
         skip_existing=args.skip_existing,
+        timestamps=args.timestamps,
     )
