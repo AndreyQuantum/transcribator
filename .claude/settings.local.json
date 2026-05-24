@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(.venv\\\\Scripts\\\\pip show openai-whisper whisper 2>&1)",
+      "PowerShell(.venv\\\\Scripts\\\\pip uninstall whisper -y)",
+      "PowerShell(Set-Content *)",
+      "PowerShell(Out-File *)",
+      "PowerShell(.venv\\\\Scripts\\\\python -c \"import whisper; print\\(whisper.__file__\\)\")",
+      "PowerShell(.venv\\\\Scripts\\\\pip show openai-whisper; .venv\\\\Scripts\\\\python -c \"import whisper; print\\('OK'\\)\" 2>&1)",
+      "PowerShell(Get-Command *)"
+    ]
+  }
+}
