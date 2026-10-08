@@ -7,7 +7,7 @@
 
 ## ✨ Возможности
 
-| | `transcribate.py` (видео) | `transcribe_audio.py` (аудио) | `merge_transcripts.py` |
+| | `transcribate_video.py` (видео) | `transcribe_audio.py` (аудио) | `merge_transcripts.py` |
 |---|---|---|---|
 | Форматы | `.mp4` | `.ogg` `.opus` `.mp3` `.wav` `.flac` `.m4a` `.aac` `.wma` `.webm` | `.txt` |
 | Рекурсивный обход папок | ✅ | ✅ | — |
@@ -23,7 +23,7 @@
 
 ## 📋 Требования
 
-- Python 3.10+
+- [uv](https://docs.astral.sh/uv/) — сам поставит нужный Python (по умолчанию 3.13, см. `.python-version`)
 - CUDA-совместимая видеокарта (рекомендуется для модели `large-v3`)
 - [ffmpeg](https://ffmpeg.org/download.html) — должен быть установлен и доступен в `PATH`
 
@@ -36,23 +36,21 @@
 git clone <repo-url>
 cd lectioner
 
-# 2. Создайте виртуальное окружение
-python -m venv .venv
-.venv\Scripts\activate      # Windows
-# source .venv/bin/activate # Linux/macOS
-
-# 3. Установите зависимости
-pip install -r requirements.txt
+# 2. Создайте окружение и установите зависимости (версии зафиксированы в uv.lock)
+uv sync
 ```
+
+На Linux и Windows PyTorch ставится из индекса CUDA 12.8 (`download.pytorch.org/whl/cu128`),
+на macOS — обычная сборка с PyPI. Активировать `.venv` вручную не нужно: скрипты запускаются через `uv run`.
 
 ---
 
-## 🎬 Транскрибация видео — `transcribate.py`
+## 🎬 Транскрибация видео — `transcribate_video.py`
 
 Рекурсивно находит все `.mp4` файлы в папке и создаёт текстовые транскрипты.
 
 ```bash
-python transcribate.py
+uv run transcribate_video.py
 ```
 
 Скрипт запросит путь к папке:
@@ -87,28 +85,28 @@ OGG/Opus конвертируются во временный WAV через ffm
 
 ```bash
 # Один файл (интерактивно спросит путь, если не указан)
-python transcribe_audio.py запись.ogg
+uv run transcribe_audio.py запись.ogg
 
 # Папка рекурсивно + явное указание языка (ускоряет распознавание)
-python transcribe_audio.py папка_с_аудио --language ru
+uv run transcribe_audio.py папка_с_аудио --language ru
 
 # Сохранить все транскрипты ещё и в общую папку
-python transcribe_audio.py папка_с_аудио --output-dir transcripts
+uv run transcribe_audio.py папка_с_аудио --output-dir transcripts
 
 # Выбрать другую модель
-python transcribe_audio.py запись.ogg --model medium
+uv run transcribe_audio.py запись.ogg --model medium
 
 # Показывать распознанные сегменты в реальном времени
-python transcribe_audio.py запись.ogg --verbose
+uv run transcribe_audio.py запись.ogg --verbose
 
 # Транскрипт с тайм-кодами
-python transcribe_audio.py запись.ogg --timestamps
+uv run transcribe_audio.py запись.ogg --timestamps
 
 # Перезаписать уже существующие транскрипты
-python transcribe_audio.py папка --no-skip
+uv run transcribe_audio.py папка --no-skip
 
 # Только верхний уровень папки (без рекурсии)
-python transcribe_audio.py папка --no-recursive
+uv run transcribe_audio.py папка --no-recursive
 ```
 
 ### Пример вывода с тайм-кодами
@@ -144,10 +142,10 @@ python transcribe_audio.py папка --no-recursive
 
 ```bash
 # Интерактивно (спросит путь)
-python merge_transcripts.py
+uv run merge_transcripts.py
 
 # Передать путь аргументом
-python merge_transcripts.py "C:\Users\andrey\Videos\Лекции"
+uv run merge_transcripts.py "C:\Users\andrey\Videos\Лекции"
 ```
 
 ### Результат
@@ -193,6 +191,6 @@ python merge_transcripts.py "C:\Users\andrey\Videos\Лекции"
 ## 🛠️ Стек технологий
 
 - [openai-whisper](https://github.com/openai/whisper) — распознавание речи
-- [moviepy](https://zulko.github.io/moviepy/) — извлечение аудио из видео (для `transcribate.py`)
+- [moviepy](https://zulko.github.io/moviepy/) — извлечение аудио из видео (для `transcribate_video.py`)
 - [ffmpeg](https://ffmpeg.org/) — конвертация аудио (OGG/Opus → WAV)
 - [PyTorch](https://pytorch.org/) + CUDA — ускорение на GPU
