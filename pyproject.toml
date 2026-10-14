@@ -7,6 +7,7 @@ requires-python = ">=3.10"
 dependencies = [
     "moviepy>=2.2.1",
     "openai-whisper>=20250625",
+    "pyreadline3>=3.5 ; sys_platform == 'win32'",
     "torch>=2.11.0",
 ]
 

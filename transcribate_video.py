@@ -3,6 +3,8 @@ import os
 import shutil
 from moviepy import VideoFileClip
 
+from path_input import input_path
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Форматирование тайм-кодов
@@ -157,7 +159,7 @@ def run(root_dir, model_name="large-v3", timestamps=True):
 
 
 if __name__ == "__main__":
-    path = input("Введите путь к файлу или папке с видео: ").strip().strip('"')
+    path = input_path("Введите путь к файлу или папке с видео: ")
     ts_input = input("Добавить тайм-коды? (Y/n, по умолчанию да): ").strip().lower()
     use_timestamps = ts_input not in ("n", "no", "нет", "н")
     if os.path.isfile(path):

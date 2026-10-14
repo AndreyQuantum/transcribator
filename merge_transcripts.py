@@ -8,6 +8,8 @@ import sys
 import os
 from pathlib import Path
 
+from path_input import input_path
+
 
 def merge_transcripts(root_dir: Path) -> None:
     transcripts_dir = root_dir / "transcripts"
@@ -47,7 +49,7 @@ def main() -> None:
     if len(sys.argv) > 1:
         root_dir = Path(sys.argv[1])
     else:
-        raw = input("Введите путь к папке (где лежит transcripts/): ").strip().strip('"')
+        raw = input_path("Введите путь к папке (где лежит transcripts/): ")
         root_dir = Path(raw)
 
     if not root_dir.exists() or not root_dir.is_dir():

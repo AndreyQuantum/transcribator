@@ -32,6 +32,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from path_input import input_path
+
 # Поддерживаемые аудиоформаты
 SUPPORTED_EXTENSIONS = {
     ".ogg", ".mp3", ".wav", ".flac",
@@ -372,7 +374,7 @@ if __name__ == "__main__":
 
     target = args.target
     if not target:
-        target = input("Введите путь к аудиофайлу или папке: ").strip().strip('"')
+        target = input_path("Введите путь к аудиофайлу или папке: ")
 
     run(
         target=target,
