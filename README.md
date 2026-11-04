@@ -1,196 +1,182 @@
-# 🎙️ Lectioner — Транскрибатор видео и аудио
+# Transcribator
 
-Автоматическая транскрибация медиафайлов с помощью [OpenAI Whisper](https://github.com/openai/whisper).  
-Проект содержит два независимых скрипта: для **видео** и для **аудио**.
+Automatic transcription of audio and video files with [OpenAI Whisper](https://github.com/openai/whisper).
 
----
-
-## ✨ Возможности
-
-| | `transcribate_video.py` (видео) | `transcribe_audio.py` (аудио) | `merge_transcripts.py` |
-|---|---|---|---|
-| Форматы | `.mp4` | `.ogg` `.opus` `.mp3` `.wav` `.flac` `.m4a` `.aac` `.wma` `.webm` | `.txt` |
-| Рекурсивный обход папок | ✅ | ✅ | — |
-| Транскрипт рядом с файлом | ✅ | ✅ | — |
-| Общая папка `transcripts/` | ✅ | ✅ (опционально) | читает из `transcripts/` |
-| Пропуск уже готовых транскриптов | — | ✅ | — |
-| Выбор языка (ускорение) | — | ✅ | — |
-| **Тайм-коды** | **✅** | **✅** | — |
-| CLI с аргументами | — | ✅ | ✅ |
-| Объединение всех транскриптов | — | — | ✅ |
+A single script, `transcribe.py`, handles both audio and video. It detects the file type by its
+extension, so you can point it at a folder with a mix of lectures, voice messages and recordings and
+it will transcribe everything it finds.
 
 ---
 
-## 📋 Требования
+## Features
 
-- [uv](https://docs.astral.sh/uv/) — сам поставит нужный Python (по умолчанию 3.13, см. `.python-version`)
-- CUDA-совместимая видеокарта (рекомендуется для модели `large-v3`)
-- [ffmpeg](https://ffmpeg.org/download.html) — должен быть установлен и доступен в `PATH`
+- Audio and video in one run. The type is detected automatically.
+- Recursive folder scan, or a single file.
+- The transcript is saved next to each source file, with a copy in a shared `transcripts/` folder.
+- Files that already have a transcript are skipped.
+- Timestamps `[HH:MM:SS --> HH:MM:SS]` are on by default.
+- Optional language hint, which makes recognition faster.
+- Tab completion for paths in interactive prompts.
+- `merge_transcripts.py` merges all transcripts into a single file.
+
+### Supported formats
+
+| Type | Extensions |
+|---|---|
+| Audio | `.mp3` `.wav` `.flac` `.ogg` `.oga` `.opus` `.m4a` `.aac` `.wma` `.spx` |
+| Video | `.mp4` `.m4v` `.mkv` `.mov` `.avi` `.wmv` `.flv` `.webm` `.mpg` `.mpeg` `.ts` `.3gp` |
+
+Every file goes through the same pipeline: ffmpeg extracts the sound track into a temporary
+16 kHz mono WAV, then Whisper transcribes it.
 
 ---
 
-## 🚀 Установка
+## Requirements
+
+- [uv](https://docs.astral.sh/uv/). It installs the required Python by itself (3.13 by default, see `.python-version`).
+- [ffmpeg](https://ffmpeg.org/download.html), installed and available in `PATH`. It is required for both audio and video.
+- A CUDA-capable GPU is recommended for the `large-v3` model.
+
+---
+
+## Installation
 
 ```bash
-# 1. Клонируйте репозиторий
+# 1. Clone the repository
 git clone <repo-url>
-cd lectioner
+cd transcribator
 
-# 2. Создайте окружение и установите зависимости (версии зафиксированы в uv.lock)
+# 2. Create the environment and install dependencies (versions are pinned in uv.lock)
 uv sync
 ```
 
-На Linux и Windows PyTorch ставится из индекса CUDA 12.8 (`download.pytorch.org/whl/cu128`),
-на macOS — обычная сборка с PyPI. Активировать `.venv` вручную не нужно: скрипты запускаются через `uv run`.
+On Linux and Windows PyTorch is installed from the CUDA 12.8 index (`download.pytorch.org/whl/cu128`),
+on macOS from PyPI. There is no need to activate `.venv` manually: run the scripts with `uv run`.
 
 ---
 
-## 🎬 Транскрибация видео — `transcribate_video.py`
-
-Рекурсивно находит все `.mp4` файлы в папке и создаёт текстовые транскрипты.
+## Transcription: `transcribe.py`
 
 ```bash
-uv run transcribate_video.py
+# Interactive: asks for the path and whether to add timestamps
+uv run transcribe.py
+
+# A single file, audio or video
+uv run transcribe.py lecture.mp4
+uv run transcribe.py voice.ogg
+
+# A whole folder, recursively, with both audio and video
+uv run transcribe.py "C:\Users\me\Videos\Lectures"
+
+# Set the language explicitly (faster than auto-detection)
+uv run transcribe.py folder --language en
+
+# Use a smaller model
+uv run transcribe.py folder --model medium
+
+# Print recognized segments while processing
+uv run transcribe.py lecture.mp4 --verbose
+
+# Plain text without timestamps
+uv run transcribe.py lecture.mp4 --no-timestamps
+
+# Overwrite existing transcripts
+uv run transcribe.py folder --no-skip
+
+# Top level of the folder only
+uv run transcribe.py folder --no-recursive
 ```
 
-Скрипт запросит путь к папке:
+### Output
+
+When the target is a folder, each transcript is saved next to its source file and copied into
+`<folder>/transcripts/`. Use `--output-dir` to pick another folder for the copies, or `--no-collect`
+to skip copying. For a single file, the transcript is saved only next to it.
 
 ```
-Введите путь к папке с видео: C:\Users\andrey\Videos\Лекции
+Lectures/
+├── transcripts/                  <- all transcripts in one place
+│   ├── lecture_01_transcript.txt
+│   └── voice_note_transcript.txt
+├── 2024/
+│   ├── lecture_01.mp4
+│   └── lecture_01_transcript.txt <- next to the video
+└── 2025/
+    ├── voice_note.ogg
+    └── voice_note_transcript.txt <- next to the audio
 ```
 
-### Результат
+### Example output with timestamps
 
 ```
-📁 Лекции/
-├── 📁 transcripts/                        ← все транскрипты в одном месте
-│   ├── лекция_01_transcript.txt
-│   └── лекция_02_transcript.txt
-├── 📁 2024/
-│   ├── лекция_01.mp4
-│   └── лекция_01_transcript.txt           ← рядом с видео
-└── 📁 2025/
-    ├── лекция_02.mp4
-    └── лекция_02_transcript.txt
+[00:00:00 --> 00:00:05]  Good afternoon, today we are going to talk about machine learning.
+[00:00:05 --> 00:00:12]  Let's start with the basic concepts and definitions.
+[00:00:12 --> 00:00:20]  Machine learning is a subset of artificial intelligence...
 ```
 
----
+### CLI arguments
 
-## 🎙️ Транскрибация аудио — `transcribe_audio.py`
-
-Поддерживает `.ogg`, `.opus`, `.mp3`, `.wav`, `.flac`, `.m4a`, `.aac`, `.wma`, `.webm`.  
-OGG/Opus конвертируются во временный WAV через ffmpeg для надёжной работы с Whisper.
-
-### Примеры использования
-
-```bash
-# Один файл (интерактивно спросит путь, если не указан)
-uv run transcribe_audio.py запись.ogg
-
-# Папка рекурсивно + явное указание языка (ускоряет распознавание)
-uv run transcribe_audio.py папка_с_аудио --language ru
-
-# Сохранить все транскрипты ещё и в общую папку
-uv run transcribe_audio.py папка_с_аудио --output-dir transcripts
-
-# Выбрать другую модель
-uv run transcribe_audio.py запись.ogg --model medium
-
-# Показывать распознанные сегменты в реальном времени
-uv run transcribe_audio.py запись.ogg --verbose
-
-# Транскрипт с тайм-кодами
-uv run transcribe_audio.py запись.ogg --timestamps
-
-# Перезаписать уже существующие транскрипты
-uv run transcribe_audio.py папка --no-skip
-
-# Только верхний уровень папки (без рекурсии)
-uv run transcribe_audio.py папка --no-recursive
-```
-
-### Пример вывода с тайм-кодами
-
-```
-[00:00:00 --> 00:00:05]  Добрый день, сегодня мы поговорим о машинном обучении.
-[00:00:05 --> 00:00:12]  Начнём с основных понятий и определений.
-[00:00:12 --> 00:00:20]  Машинное обучение — это подмножество искусственного интеллекта...
-```
-
-### Все аргументы CLI
-
-| Аргумент | Краткая форма | По умолчанию | Описание |
+| Argument | Short | Default | Description |
 |---|---|---|---|
-| `target` | — | _(интерактивно)_ | Путь к файлу или папке |
-| `--model` | `-m` | `large-v3` | Модель Whisper |
-| `--language` | `-l` | _(авто)_ | Язык записи (`ru`, `en`, …) |
-| `--recursive` | `-r` | включён | Рекурсивный поиск |
-| `--no-recursive` | — | — | Только верхний уровень |
-| `--output-dir` | `-o` | — | Папка для копий транскриптов |
-| `--verbose` | `-v` | выкл. | Вывод сегментов в процессе |
-| `--timestamps` | `-t` | выкл. | Добавить тайм-коды `[HH:MM:SS --> HH:MM:SS]` |
-| `--no-skip` | — | — | Перезаписывать готовые транскрипты |
+| `target` | | _(interactive)_ | Path to a file or folder |
+| `--model` | `-m` | `large-v3` | Whisper model |
+| `--language` | `-l` | _(auto)_ | Language of the recording (`ru`, `en`, ...) |
+| `--recursive` | `-r` | on | Recursive folder scan |
+| `--no-recursive` | | | Top level of the folder only |
+| `--output-dir` | `-o` | `<folder>/transcripts` | Folder for transcript copies |
+| `--no-collect` | | | Do not copy transcripts into a shared folder |
+| `--verbose` | `-v` | off | Print segments while processing |
+| `--no-timestamps` | | | Plain text without timestamps |
+| `--no-skip` | | | Overwrite existing transcripts |
 
 ---
 
-## 📎 Объединение транскриптов — `merge_transcripts.py`
+## Merging transcripts: `merge_transcripts.py`
 
-Мерджит все `.txt` файлы из папки `transcripts/` в один файл `transcribe_all.txt` в корне указанной папки.  
-Файлы сортируются по имени, каждый отделяется заголовком с именем файла.
-
-### Использование
+Merges all `.txt` files from the `transcripts/` folder into a single file,
+`transcripts/transcribe_all.txt`. Files are sorted by name, and each one gets a header with its file name.
 
 ```bash
-# Интерактивно (спросит путь)
+# Interactive (asks for the path)
 uv run merge_transcripts.py
 
-# Передать путь аргументом
-uv run merge_transcripts.py "C:\Users\andrey\Videos\Лекции"
+# Pass the path as an argument
+uv run merge_transcripts.py "C:\Users\me\Videos\Lectures"
 ```
 
-### Результат
-
-```
-📁 Лекции/
-├── 📁 transcripts/
-│   ├── лекция_01_transcript.txt
-│   └── лекция_02_transcript.txt
-└── transcribe_all.txt   ← все транскрипты объединены здесь
-```
-
-Содержимое `transcribe_all.txt`:
+Contents of `transcribe_all.txt`:
 
 ```
 ============================================================
-📄 лекция_01_transcript.txt
+📄 lecture_01_transcript.txt
 ============================================================
-<текст транскрипта 1>
+<transcript 1 text>
 
 ============================================================
-📄 лекция_02_transcript.txt
+📄 lecture_02_transcript.txt
 ============================================================
-<текст транскрипта 2>
+<transcript 2 text>
 ```
 
 ---
 
-## ⚙️ Модели Whisper
+## Whisper models
 
-По умолчанию используется `large-v3`. Можно выбрать другую под свои нужды:
+`large-v3` is used by default. You can pick another one:
 
-| Модель | Размер | Скорость | Точность |
+| Model | Size | Speed | Accuracy |
 |--------|--------|----------|----------|
 | `tiny` | 39 MB | ⚡⚡⚡⚡⚡ | ⭐ |
 | `base` | 74 MB | ⚡⚡⚡⚡ | ⭐⭐ |
 | `small` | 244 MB | ⚡⚡⚡ | ⭐⭐⭐ |
 | `medium` | 769 MB | ⚡⚡ | ⭐⭐⭐⭐ |
+| `turbo` | 809 MB | ⚡⚡⚡⚡ | ⭐⭐⭐⭐ |
 | `large-v3` | 1.5 GB | ⚡ | ⭐⭐⭐⭐⭐ |
 
 ---
 
-## 🛠️ Стек технологий
+## Tech stack
 
-- [openai-whisper](https://github.com/openai/whisper) — распознавание речи
-- [moviepy](https://zulko.github.io/moviepy/) — извлечение аудио из видео (для `transcribate_video.py`)
-- [ffmpeg](https://ffmpeg.org/) — конвертация аудио (OGG/Opus → WAV)
-- [PyTorch](https://pytorch.org/) + CUDA — ускорение на GPU
+- [openai-whisper](https://github.com/openai/whisper) for speech recognition
+- [ffmpeg](https://ffmpeg.org/) for extracting audio from any audio or video file
+- [PyTorch](https://pytorch.org/) + CUDA for GPU acceleration
