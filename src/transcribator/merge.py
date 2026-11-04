@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """
-merge_transcripts.py - merges all .txt files from the transcripts/ folder
+transcribator.merge - merges all .txt files from the transcripts/ folder
 into a single transcribe_all.txt file.
 """
 
@@ -8,7 +7,8 @@ import sys
 import os
 from pathlib import Path
 
-from path_input import input_path
+from . import setup_console
+from .path_input import input_path
 
 
 def merge_transcripts(root_dir: Path) -> None:
@@ -46,6 +46,7 @@ def merge_transcripts(root_dir: Path) -> None:
 
 
 def main() -> None:
+    setup_console()
     if len(sys.argv) > 1:
         root_dir = Path(sys.argv[1])
     else:

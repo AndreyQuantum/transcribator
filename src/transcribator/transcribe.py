@@ -1,6 +1,6 @@
 """
-transcribe.py
--------------
+transcribator.transcribe
+------------------------
 Audio and video transcription with OpenAI Whisper.
 The file type (audio or video) is detected by its extension. ffmpeg extracts
 the sound track of any file into a temporary 16 kHz mono WAV, so audio and
@@ -8,13 +8,13 @@ video go through the same pipeline after that.
 
 Usage:
     # Single file (audio or video)
-    uv run transcribe.py path/to/file.mp4
+    transcribator path/to/file.mp4
 
     # Folder: finds both audio and video recursively
-    uv run transcribe.py path/to/folder
+    transcribator path/to/folder
 
     # Choose model and language
-    uv run transcribe.py path/to/folder --model medium --language ru
+    transcribator path/to/folder --model medium --language ru
 """
 
 import argparse
@@ -26,7 +26,8 @@ from pathlib import Path
 
 import whisper
 
-from path_input import input_path
+from . import setup_console
+from .path_input import input_path
 
 AUDIO_EXTENSIONS = {
     ".ogg", ".oga", ".opus", ".mp3", ".wav", ".flac",
@@ -271,13 +272,14 @@ def run(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        prog="transcribator",
         description="Транскрибация аудио и видео через Whisper (MP4, MKV, OGG, MP3, WAV, …)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Примеры:
-  uv run transcribe.py лекция.mp4
-  uv run transcribe.py запись.ogg --language ru
-  uv run transcribe.py папка --model medium --no-collect
+  transcribator лекция.mp4
+  transcribator запись.ogg --language ru
+  transcribator папка --model medium --no-collect
         """,
     )
     parser.add_argument(
@@ -342,7 +344,8 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-if __name__ == "__main__":
+def main() -> None:
+    setup_console()
     args = parse_args()
 
     target = args.target
@@ -364,3 +367,7 @@ if __name__ == "__main__":
         skip_existing=args.skip_existing,
         timestamps=timestamps,
     )
+
+
+if __name__ == "__main__":
+    main()

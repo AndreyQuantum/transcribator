@@ -2,7 +2,7 @@
 
 Automatic transcription of audio and video files with [OpenAI Whisper](https://github.com/openai/whisper).
 
-A single script, `transcribe.py`, handles both audio and video. It detects the file type by its
+A single command, `transcribator`, handles both audio and video. It detects the file type by its
 extension, so you can point it at a folder with a mix of lectures, voice messages and recordings and
 it will transcribe everything it finds.
 
@@ -17,7 +17,7 @@ it will transcribe everything it finds.
 - Timestamps `[HH:MM:SS --> HH:MM:SS]` are on by default.
 - Optional language hint, which makes recognition faster.
 - Tab completion for paths in interactive prompts.
-- `merge_transcripts.py` merges all transcripts into a single file.
+- `merge-transcripts` merges all transcripts into a single file.
 
 ### Supported formats
 
@@ -33,7 +33,7 @@ Every file goes through the same pipeline: ffmpeg extracts the sound track into 
 
 ## Requirements
 
-- [uv](https://docs.astral.sh/uv/). It installs the required Python by itself (3.13 by default, see `.python-version`).
+- [uv](https://docs.astral.sh/uv/). It installs the required Python by itself.
 - [ffmpeg](https://ffmpeg.org/download.html), installed and available in `PATH`. It is required for both audio and video.
 - A CUDA-capable GPU is recommended for the `large-v3` model.
 
@@ -41,50 +41,78 @@ Every file goes through the same pipeline: ffmpeg extracts the sound track into 
 
 ## Installation
 
-```bash
-# 1. Clone the repository
-git clone <repo-url>
-cd transcribator
+Transcribator installs as a command-line tool with two commands: `transcribator` and
+`merge-transcripts`.
 
-# 2. Create the environment and install dependencies (versions are pinned in uv.lock)
-uv sync
+```bash
+uv tool install git+https://github.com/AndreyQuantum/transcribator.git
 ```
 
-On Linux and Windows PyTorch is installed from the CUDA 12.8 index (`download.pytorch.org/whl/cu128`),
-on macOS from PyPI. There is no need to activate `.venv` manually: run the scripts with `uv run`.
+uv reads the PyTorch index from `pyproject.toml`: on Linux and Windows it installs the CUDA 12.8
+build (`download.pytorch.org/whl/cu128`), on macOS the regular build from PyPI.
+
+Upgrade and removal:
+
+```bash
+uv tool upgrade transcribator
+uv tool uninstall transcribator
+```
+
+If the commands are not found after installation, run `uv tool update-shell` and restart the terminal.
+
+### pipx
+
+pipx works too, but pip ignores the PyTorch index from `pyproject.toml`. On Windows it would take
+the CPU-only build from PyPI, so pass the CUDA index explicitly:
+
+```bash
+pipx install git+https://github.com/AndreyQuantum/transcribator.git --pip-args="--extra-index-url https://download.pytorch.org/whl/cu128"
+```
+
+### From source, for development
+
+```bash
+git clone https://github.com/AndreyQuantum/transcribator.git
+cd transcribator
+uv sync                       # versions are pinned in uv.lock
+uv run transcribator --help
+```
+
+On Linux and Windows PyTorch comes from the CUDA 12.8 index (`download.pytorch.org/whl/cu128`),
+on macOS from PyPI.
 
 ---
 
-## Transcription: `transcribe.py`
+## Transcription: `transcribator`
 
 ```bash
 # Interactive: asks for the path and whether to add timestamps
-uv run transcribe.py
+transcribator
 
 # A single file, audio or video
-uv run transcribe.py lecture.mp4
-uv run transcribe.py voice.ogg
+transcribator lecture.mp4
+transcribator voice.ogg
 
 # A whole folder, recursively, with both audio and video
-uv run transcribe.py "C:\Users\me\Videos\Lectures"
+transcribator "C:\Users\me\Videos\Lectures"
 
 # Set the language explicitly (faster than auto-detection)
-uv run transcribe.py folder --language en
+transcribator folder --language en
 
 # Use a smaller model
-uv run transcribe.py folder --model medium
+transcribator folder --model medium
 
 # Print recognized segments while processing
-uv run transcribe.py lecture.mp4 --verbose
+transcribator lecture.mp4 --verbose
 
 # Plain text without timestamps
-uv run transcribe.py lecture.mp4 --no-timestamps
+transcribator lecture.mp4 --no-timestamps
 
 # Overwrite existing transcripts
-uv run transcribe.py folder --no-skip
+transcribator folder --no-skip
 
 # Top level of the folder only
-uv run transcribe.py folder --no-recursive
+transcribator folder --no-recursive
 ```
 
 ### Output
@@ -131,17 +159,17 @@ Lectures/
 
 ---
 
-## Merging transcripts: `merge_transcripts.py`
+## Merging transcripts: `merge-transcripts`
 
 Merges all `.txt` files from the `transcripts/` folder into a single file,
 `transcripts/transcribe_all.txt`. Files are sorted by name, and each one gets a header with its file name.
 
 ```bash
 # Interactive (asks for the path)
-uv run merge_transcripts.py
+merge-transcripts
 
 # Pass the path as an argument
-uv run merge_transcripts.py "C:\Users\me\Videos\Lectures"
+merge-transcripts "C:\Users\me\Videos\Lectures"
 ```
 
 Contents of `transcribe_all.txt`:
