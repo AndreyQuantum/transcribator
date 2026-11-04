@@ -1,6 +1,6 @@
 """
-path_input.py — ввод пути с автодополнением по Tab.
-На Linux/macOS используется стандартный readline, на Windows — pyreadline3.
+path_input.py - path input with Tab completion.
+Uses the standard readline on Linux/macOS and pyreadline3 on Windows.
 """
 
 import glob
@@ -18,7 +18,7 @@ def _complete_path(text: str, state: int):
     for match in sorted(glob.glob(glob.escape(expanded) + "*")):
         if os.path.isdir(match):
             match += os.sep
-        # Возвращаем путь в том виде, как его начал вводить пользователь (с ~)
+        # Return the path in the form the user started typing it (with ~)
         if text.startswith("~"):
             match = "~" + match[len(os.path.expanduser("~")):]
         matches.append(match)
@@ -26,14 +26,14 @@ def _complete_path(text: str, state: int):
 
 
 def input_path(prompt: str) -> str:
-    """input() с дополнением путей по Tab. Убирает пробелы, кавычки и раскрывает ~."""
+    """input() with Tab path completion. Strips spaces and quotes, expands ~."""
     if readline is None:
         raw = input(prompt)
     else:
         old_completer = readline.get_completer()
         old_delims = readline.get_completer_delims()
         readline.set_completer(_complete_path)
-        # Пробелы и прочие символы — часть пути, делим только по переводу строки
+        # Spaces and other characters are part of the path; split only on newline
         readline.set_completer_delims("\n")
         readline.parse_and_bind("tab: complete")
         try:

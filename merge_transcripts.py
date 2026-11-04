@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-merge_transcripts.py — объединяет все .txt файлы из папки transcripts/
-в один файл transcribe_all.txt в корне указанной папки.
+merge_transcripts.py - merges all .txt files from the transcripts/ folder
+into a single transcribe_all.txt file.
 """
 
 import sys
