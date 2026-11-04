@@ -33,7 +33,7 @@ Every file goes through the same pipeline: ffmpeg extracts the sound track into 
 
 ## Requirements
 
-- Python 3.10 or newer.
+- [uv](https://docs.astral.sh/uv/). It installs the required Python by itself.
 - [ffmpeg](https://ffmpeg.org/download.html), installed and available in `PATH`. It is required for both audio and video.
 - A CUDA-capable GPU is recommended for the `large-v3` model.
 
@@ -41,40 +41,32 @@ Every file goes through the same pipeline: ffmpeg extracts the sound track into 
 
 ## Installation
 
-Transcribator installs as a command-line tool and provides two commands: `transcribator` and
+Transcribator installs as a command-line tool with two commands: `transcribator` and
 `merge-transcripts`.
 
-### pipx
-
 ```bash
-# Linux and Windows with an NVIDIA GPU: take PyTorch with CUDA 12.8
-pipx install git+https://github.com/AndreyQuantum/transcribator.git     --pip-args="--extra-index-url https://download.pytorch.org/whl/cu128"
-
-# macOS, or CPU only
-pipx install git+https://github.com/AndreyQuantum/transcribator.git
+uv tool install git+https://github.com/AndreyQuantum/transcribator.git
 ```
 
-Without the extra index, pip takes PyTorch from PyPI. On Windows that build is CPU-only, and
-transcription will be much slower. To check which build you got:
-
-```bash
-pipx runpip transcribator show torch   # Version: 2.x.x+cu128 means CUDA
-```
+uv reads the PyTorch index from `pyproject.toml`: on Linux and Windows it installs the CUDA 12.8
+build (`download.pytorch.org/whl/cu128`), on macOS the regular build from PyPI.
 
 Upgrade and removal:
 
 ```bash
-pipx upgrade transcribator --pip-args="--extra-index-url https://download.pytorch.org/whl/cu128"
-pipx uninstall transcribator
+uv tool upgrade transcribator
+uv tool uninstall transcribator
 ```
 
-### uv
+If the commands are not found after installation, run `uv tool update-shell` and restart the terminal.
 
-`uv tool install` reads the PyTorch index from `pyproject.toml`, so on Linux and Windows it installs
-the CUDA build without extra flags:
+### pipx
+
+pipx works too, but pip ignores the PyTorch index from `pyproject.toml`. On Windows it would take
+the CPU-only build from PyPI, so pass the CUDA index explicitly:
 
 ```bash
-uv tool install git+https://github.com/AndreyQuantum/transcribator.git
+pipx install git+https://github.com/AndreyQuantum/transcribator.git --pip-args="--extra-index-url https://download.pytorch.org/whl/cu128"
 ```
 
 ### From source, for development
