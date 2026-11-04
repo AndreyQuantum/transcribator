@@ -1329,7 +1329,7 @@ wheels = [
 [[package]]
 name = "transcribator"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "openai-whisper" },
     { name = "pyreadline3", marker = "sys_platform == 'win32'" },

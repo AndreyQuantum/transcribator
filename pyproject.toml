@@ -10,6 +10,17 @@ dependencies = [
     "torch>=2.11.0",
 ]
 
+[project.scripts]
+transcribator = "transcribator.transcribe:main"
+merge-transcripts = "transcribator.merge:main"
+
+[project.urls]
+Repository = "https://github.com/AndreyQuantum/transcribator"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [tool.uv.sources]
 torch = [
     { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },

@@ -1,5 +1,5 @@
 """
-path_input.py - path input with Tab completion.
+transcribator.path_input - path input with Tab completion.
 Uses the standard readline on Linux/macOS and pyreadline3 on Windows.
 """
 
