@@ -1,7 +1,7 @@
 """
 transcribator.transcribe
 ------------------------
-Audio and video transcription with OpenAI Whisper.
+Audio and video transcription with GigaAM.
 The file type (audio or video) is detected by its extension. ffmpeg extracts
 the sound track of any file into a temporary 16 kHz mono WAV, so audio and
 video go through the same pipeline after that.
@@ -14,17 +14,17 @@ Usage:
     transcribator path/to/folder
 
     # Choose model and language
-    transcribator path/to/folder --model medium --language ru
+    transcribator path/to/folder --model v4_ctc --language ru
 """
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
-
-import whisper
 
 from . import setup_console
 from .path_input import input_path
@@ -41,6 +41,34 @@ SUPPORTED_EXTENSIONS = AUDIO_EXTENSIONS | VIDEO_EXTENSIONS
 
 TRANSCRIPT_SUFFIX = "_transcript"
 DEFAULT_COLLECT_DIR = "transcripts"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Models and languages
+# ─────────────────────────────────────────────────────────────────────────────
+
+DEFAULT_MODEL = "v4_rnnt"
+MULTILINGUAL_MODEL = "multilingual_v2_rnnt"
+MODEL_CHOICES = ("v4_rnnt", "v4_ctc", "multilingual_v2_rnnt", "v3_e2e_rnnt")
+
+_MULTILINGUAL_LANGUAGES = frozenset({
+    "ru", "en", "kk", "ky", "uz", "be", "fr", "es", "ba", "ka", "hy",
+    "ro", "tk", "az", "tg", "de", "it", "nl", "pl", "pt", "tt",
+})
+MODEL_LANGUAGES: dict[str, frozenset[str]] = {
+    "v4_rnnt": frozenset({"ru", "en"}),
+    "v4_ctc": frozenset({"ru", "en"}),
+    "v3_e2e_rnnt": frozenset({"ru"}),
+    MULTILINGUAL_MODEL: _MULTILINGUAL_LANGUAGES,
+}
+LANGUAGE_ALIASES = {"kz": "kk"}
+# Модели только с одной (пунктуационной) головой: режима --raw у них нет
+SINGLE_HEAD_MODELS = frozenset({"v3_e2e_rnnt"})
+
+# Приблизительный размер весов, ГБ
+MODEL_SIZES_GB = {
+    "v4_rnnt": "0.5", "v4_ctc": "0.47",
+    "multilingual_v2_rnnt": "1.6", "v3_e2e_rnnt": "0.45",
+}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -84,7 +112,7 @@ def extract_audio(src: Path, dst: Path) -> None:
             "ffmpeg", "-y",
             "-i", str(src),
             "-vn",                # Drop the video stream
-            "-ar", "16000",       # 16 kHz, the sample rate Whisper works with
+            "-ar", "16000",       # 16 kHz, the sample rate GigaAM works with
             "-ac", "1",           # Mono
             "-f", "wav",
             str(dst),
@@ -109,15 +137,146 @@ def format_timestamp(seconds: float) -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d}"
 
 
-def format_segments(segments: list[dict]) -> str:
-    """Format Whisper segments as text with timestamps."""
+def format_segments(segments: list) -> str:
+    """Format GigaAM segments (objects with .start, .end, .text) as text with timestamps."""
     lines = []
     for seg in segments:
-        start = format_timestamp(seg["start"])
-        end = format_timestamp(seg["end"])
-        text = seg["text"].strip()
+        start = format_timestamp(seg.start)
+        end = format_timestamp(seg.end)
+        text = seg.text.strip()
         lines.append(f"[{start} --> {end}]  {text}")
     return "\n".join(lines)
+
+
+def join_segments(segments: list) -> str:
+    """Join segment texts without timestamps: one line per segment, empty ones dropped."""
+    texts = (seg.text.strip() for seg in segments)
+    return "\n".join(t for t in texts if t)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Model selection and loading
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _parse_language(language: str | None) -> list[str] | None:
+    """Normalize --language into a list of codes; None means auto-detection."""
+    if language is None:
+        return None
+    lang = language.strip().lower()
+    if lang in ("", "auto"):
+        return None
+    return [LANGUAGE_ALIASES.get(part, part) for part in lang.split("-")]
+
+
+def resolve_model(
+    model: str | None, language: str | None, raw: bool
+) -> tuple[str, str | None, str | None]:
+    """Pick the model and the language argument for GigaAM.
+
+    Returns (model_name, gigaam_language, note). Raises ValueError with a
+    Russian message on invalid input.
+    """
+    parts = _parse_language(language)
+    note = None
+
+    if model is None:
+        if parts is None or all(p in MODEL_LANGUAGES[DEFAULT_MODEL] for p in parts):
+            model = DEFAULT_MODEL
+        elif all(p in _MULTILINGUAL_LANGUAGES for p in parts):
+            model = MULTILINGUAL_MODEL
+            unsupported = next(p for p in parts if p not in MODEL_LANGUAGES[DEFAULT_MODEL])
+            note = f"Язык «{unsupported}» не поддерживается v4, выбрана {MULTILINGUAL_MODEL}"
+        else:
+            bad = next(p for p in parts if p not in _MULTILINGUAL_LANGUAGES)
+            raise ValueError(
+                f"неизвестный язык «{bad}». Поддерживаются: "
+                + ", ".join(sorted(_MULTILINGUAL_LANGUAGES))
+            )
+    else:
+        if model not in MODEL_LANGUAGES:
+            raise ValueError(
+                f"неизвестная модель «{model}». Доступны: {', '.join(MODEL_CHOICES)}"
+            )
+        supported = MODEL_LANGUAGES[model]
+        for p in parts or []:
+            if p not in supported:
+                msg = f"модель {model} не поддерживает язык «{p}»."
+                if p in _MULTILINGUAL_LANGUAGES:
+                    msg += f" Используйте --model {MULTILINGUAL_MODEL}"
+                else:
+                    msg += f" Поддерживаются: {', '.join(sorted(supported))}"
+                raise ValueError(msg)
+
+    if raw and model in SINGLE_HEAD_MODELS:
+        raise ValueError(
+            f"модель {model} выдаёт только текст с пунктуацией, режим --raw недоступен"
+        )
+
+    gigaam_language = None
+    if model == MULTILINGUAL_MODEL and parts is not None:
+        gigaam_language = "-".join(parts)
+    return model, gigaam_language, note
+
+
+def resolve_model_or_exit(
+    model: str | None, language: str | None, raw: bool
+) -> tuple[str, str | None, str | None]:
+    """resolve_model, but print "Ошибка: ..." and exit with code 1 on invalid input."""
+    try:
+        return resolve_model(model, language, raw)
+    except ValueError as exc:
+        print(f"Ошибка: {exc}")
+        sys.exit(1)
+
+
+def load_model(model_name: str, device: str = "auto"):
+    """Load a GigaAM model (downloads the weights to ~/.cache/gigaam on first use)."""
+    print(f"\n--- Загрузка модели GigaAM «{model_name}» ---")
+    weights = Path(os.path.expanduser("~/.cache/gigaam")) / f"{model_name}.ckpt"
+    if not weights.exists():
+        print(
+            f"    Веса (~{MODEL_SIZES_GB.get(model_name, '0.5')} ГБ) будут скачаны "
+            "в ~/.cache/gigaam, при первом запуске это займёт время."
+        )
+
+    import torch
+
+    if device == "cuda" and not torch.cuda.is_available():
+        print("Ошибка: выбран --device cuda, но CUDA недоступна. Используйте --device cpu или auto.")
+        sys.exit(1)
+
+    import gigaam
+    import gigaam.vad_utils
+
+    try:
+        model = gigaam.load_model(model_name, device=None if device == "auto" else device)
+        # Детектор речи скачивается лениво внутри transcribe_longform: прогреваем его здесь,
+        # чтобы ошибки загрузки и контрольной суммы обрабатывались так же.
+        # Ключ lru_cache должен совпадать с вызовом внутри gigaam (vad_utils.segment_audio_file),
+        # иначе VAD загрузится второй раз.
+        gigaam.vad_utils.get_vad_model(model._device, model_path=None)
+    except AssertionError as exc:
+        print(
+            f"Ошибка: {exc}\n"
+            "Файл весов скачан не полностью. Удалите файл, указанный выше, "
+            "и запустите команду снова."
+        )
+        sys.exit(1)
+    except OSError as exc:
+        print(
+            f"Ошибка загрузки весов GigaAM: {exc}\n"
+            "Проверьте подключение к интернету и запустите команду снова."
+        )
+        sys.exit(1)
+    except RuntimeError as exc:
+        print(f"Ошибка загрузки модели GigaAM: {exc}")
+        if "out of memory" in str(exc).lower():
+            print("Не хватает видеопамяти. Попробуйте --device cpu или модель поменьше.")
+        sys.exit(1)
+
+    used = next(model.parameters()).device
+    print(f"    Модель загружена. Устройство: {used}\n")
+    return model
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -126,10 +285,11 @@ def format_segments(segments: list[dict]) -> str:
 
 def transcribe_file(
     media_path: Path,
-    model: whisper.Whisper,
+    model,
     language: str | None = None,
     verbose: bool = False,
     timestamps: bool = True,
+    raw: bool = False,
 ) -> str:
     """Transcribe a single audio or video file and return the text."""
     with tempfile.TemporaryDirectory(prefix="transcribe_") as tmp:
@@ -140,11 +300,27 @@ def transcribe_file(
         extract_audio(media_path, wav_path)
 
         print("  [2/2] Распознавание речи (это может занять время) ...")
-        result = model.transcribe(str(wav_path), language=language, verbose=verbose)
+        started = time.perf_counter()
+        result = model.transcribe_longform(
+            str(wav_path), **({"language": language} if language else {})
+        )
+        elapsed = time.perf_counter() - started
+
+    if isinstance(result, dict):
+        result = result["raw" if raw else "e2e"]
+    segments = result.segments
+    print(f"  Распознавание заняло {elapsed:.1f} с")
+
+    if not segments:
+        print("  ⚠ Речь не обнаружена")
+        return ""
+
+    if verbose:
+        print(format_segments(segments))
 
     if timestamps:
-        return format_segments(result["segments"])
-    return result["text"].strip()
+        return format_segments(segments)
+    return join_segments(segments)
 
 
 def transcript_path_for(media_path: Path) -> Path:
@@ -172,7 +348,7 @@ def save_transcript(text: str, media_path: Path, output_dir: Path | None) -> Pat
 
 def run(
     target: str,
-    model_name: str = "large-v3",
+    model_name: str | None = None,
     language: str | None = None,
     recursive: bool = True,
     output_dir: str | None = None,
@@ -180,7 +356,13 @@ def run(
     verbose: bool = False,
     skip_existing: bool = True,
     timestamps: bool = True,
+    raw: bool = False,
+    device: str = "auto",
 ) -> None:
+    model_name, gigaam_language, note = resolve_model_or_exit(model_name, language, raw)
+    if note:
+        print(note)
+
     target_path = Path(target.strip().strip('"')).expanduser()
 
     # Build the list of files
@@ -224,9 +406,7 @@ def run(
     if out_dir:
         print(f"\nПапка для всех транскриптов: {out_dir}")
 
-    print(f"\n--- Загрузка модели Whisper «{model_name}» ---")
-    model = whisper.load_model(model_name)
-    print("    Модель загружена.\n")
+    model = load_model(model_name, device)
 
     success, skipped, failed = 0, 0, 0
 
@@ -244,9 +424,10 @@ def run(
             text = transcribe_file(
                 media_path,
                 model,
-                language=language,
+                language=gigaam_language,
                 verbose=verbose,
                 timestamps=timestamps,
+                raw=raw,
             )
             save_transcript(text, media_path, output_dir=out_dir)
             success += 1
@@ -273,13 +454,15 @@ def run(
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="transcribator",
-        description="Транскрибация аудио и видео через Whisper (MP4, MKV, OGG, MP3, WAV, …)",
+        description="Транскрибация аудио и видео через GigaAM (MP4, MKV, OGG, MP3, WAV, …)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Примеры:
   transcribator лекция.mp4
   transcribator запись.ogg --language ru
-  transcribator папка --model medium --no-collect
+  transcribator интервью.mp3 --language kk
+  transcribator запись.ogg --raw
+  transcribator папка --model v4_ctc --no-collect
         """,
     )
     parser.add_argument(
@@ -289,14 +472,32 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--model", "-m",
-        default="large-v3",
-        choices=["tiny", "base", "small", "medium", "large", "large-v2", "large-v3", "turbo"],
-        help="Модель Whisper (по умолчанию: large-v3)",
+        default=None,
+        choices=MODEL_CHOICES,
+        help=(
+            f"Модель GigaAM (по умолчанию: {DEFAULT_MODEL}; если --language не ru/en, "
+            f"автоматически выбирается {MULTILINGUAL_MODEL})"
+        ),
     )
     parser.add_argument(
         "--language", "-l",
         default=None,
-        help="Язык записи, напр. 'ru', 'en' (авто-определение если не указан)",
+        help=(
+            "Язык записи (по умолчанию: авто). v4 поддерживает ru и en, "
+            f"{MULTILINGUAL_MODEL} - 21 язык (ru, en, kk, ky, uz, be, fr, es, ba, ka, hy, "
+            "ro, tk, az, tg, de, it, nl, pl, pt, tt). Допустимы смеси, напр. 'ru-en'"
+        ),
+    )
+    parser.add_argument(
+        "--raw",
+        action="store_true",
+        help="Текст без пунктуации и заглавных букв (из «сырой» головы модели)",
+    )
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cuda", "cpu"),
+        default="auto",
+        help="Устройство для модели (по умолчанию: auto - CUDA, если доступна)",
     )
     parser.add_argument(
         "--recursive", "-r",
@@ -325,7 +526,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--verbose", "-v",
         action="store_true",
-        help="Выводить распознанные сегменты по мере обработки",
+        help="Выводить распознанные сегменты после обработки каждого файла",
     )
     parser.add_argument(
         "--no-timestamps",
@@ -348,6 +549,9 @@ def main() -> None:
     setup_console()
     args = parse_args()
 
+    # Невалидные флаги отсекаем до интерактивных вопросов
+    resolve_model_or_exit(args.model, args.language, args.raw)
+
     target = args.target
     timestamps = args.timestamps
     if not target:
@@ -366,6 +570,8 @@ def main() -> None:
         verbose=args.verbose,
         skip_existing=args.skip_existing,
         timestamps=timestamps,
+        raw=args.raw,
+        device=args.device,
     )
 
 
