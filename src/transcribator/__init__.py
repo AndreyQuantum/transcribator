@@ -1,4 +1,4 @@
-"""Audio and video transcription with OpenAI Whisper."""
+"""Audio and video transcription with GigaAM."""
 
 from importlib.metadata import PackageNotFoundError, version
 

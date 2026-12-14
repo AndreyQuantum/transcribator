@@ -1,13 +1,14 @@
 [project]
 name = "transcribator"
-version = "0.1.0"
-description = "Audio and video transcription with OpenAI Whisper"
+version = "0.2.0"
+description = "Audio and video transcription with GigaAM"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 dependencies = [
-    "openai-whisper>=20250625",
+    "gigaam",
     "pyreadline3>=3.5 ; sys_platform == 'win32'",
     "torch>=2.11.0",
+    "torchaudio>=2.11.0",
 ]
 
 [project.scripts]
@@ -21,8 +22,18 @@ Repository = "https://github.com/AndreyQuantum/transcribator"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.uv.sources]
+gigaam = { git = "https://github.com/salute-developers/GigaAM", rev = "323ca6982c2238f9a7dd728e769dce09e1bcb908" }
 torch = [
+    { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchaudio = [
     { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
 
